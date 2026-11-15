@@ -170,6 +170,50 @@ router.get('/quota', async (req, res) => {
 });
 
 // =========================================================================
+// RUTE TAMBAHAN KHUSUS ADMIN: KUNCI / BUKA KUOTA MANUAL VIA MONGODB
+// =========================================================================
+router.post('/toggle-quota', verifyAdminRole, async (req, res) => {
+  try {
+    const { date } = req.body;
+    if (!date) {
+      return res.status(400).json({ success: false, error: 'Tanggal wajib diisi' });
+    }
+
+    // Cek apakah tanggal ini sedang dikunci manual oleh admin di MongoDB
+    const existingBlock = await Booking.findOne({ date: date, status: 'BlockedByAdmin' });
+
+    if (existingBlock) {
+      // Jika sudah ada kunci manual, hapus penandanya agar tanggal kembali Ready
+      await Booking.findByIdAndDelete(existingBlock._id);
+      return res.status(200).json({ 
+        success: true, 
+        action: 'unblocked', 
+        message: 'Tanggal kembali dibuka (Ready).' 
+      });
+    } else {
+      // Jika belum dikunci, simpan dokumen penanda ke MongoDB agar tanggal langsung Full di semua perangkat
+      const blockDoc = new Booking({
+        fullName: 'SISTEM_KUNCI_ADMIN',
+        email: 'admin@elmirasalon.com',
+        whatsapp: '0000000000',
+        date: date,
+        time: 'FULL-DAY',
+        services: ['Kuota Ditutup Manual Oleh Admin'],
+        status: 'BlockedByAdmin'
+      });
+      await blockDoc.save();
+      return res.status(201).json({ 
+        success: true, 
+        action: 'blocked', 
+        message: 'Tanggal berhasil dikunci manual menjadi Full.' 
+      });
+    }
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// =========================================================================
 // ENDPOINT KHUSUS OWNER (TERPROTEKSI MIDDLEWARE - TOLAK 403 JIKA BUKAN OWNER)
 // =========================================================================
 router.get('/owner-analytics', verifyOwnerRole, async (req, res) => {
