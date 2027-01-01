@@ -6,7 +6,7 @@ const midtransClient = require('midtrans-client');
 require('dotenv').config();
 
 // Import middleware pengaman Owner dan Admin dari authMiddleware.js
-const { verifyOwnerRole, verifyAdminRole } = require('../middleware/authMiddleware');
+const { verifyOwnerRole, verifyAdminRole, verifyAdminOrOwnerRole } = require('../middleware/authMiddleware');
 
 // Inisialisasi Midtrans Snap
 let snap = new midtransClient.Snap({
@@ -187,7 +187,7 @@ router.get('/max-quota', async (req, res) => {
   }
 });
 
-router.put('/max-quota', verifyAdminRole, async (req, res) => {
+router.put('/max-quota', verifyAdminOrOwnerRole, async (req, res) => {
   try {
     const { maxDailyQuota } = req.body;
     const quotaNumber = Number(maxDailyQuota);

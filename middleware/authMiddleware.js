@@ -44,4 +44,23 @@ const verifyAdminRole = (req, res, next) => {
   next();
 };
 
-module.exports = { verifyOwnerRole, verifyAdminRole };
+// [REVISI] Middleware baru khusus verifikasi Admin ATAU Owner (untuk ubah parameter kuota)
+const verifyAdminOrOwnerRole = (req, res, next) => {
+  const adminToken = req.headers['x-admin-auth'];
+  const ownerToken = req.headers['x-owner-auth'];
+  const validAdminToken = process.env.ADMIN_SECRET_TOKEN;
+  const validOwnerToken = process.env.OWNER_SECRET_TOKEN;
+
+  const isAdmin = validAdminToken && adminToken && adminToken === validAdminToken;
+  const isOwner = validOwnerToken && ownerToken && ownerToken === validOwnerToken;
+
+  if (!isAdmin && !isOwner) {
+    return res.status(403).json({
+      success: false,
+      message: "Akses Ditolak (403 Forbidden): Hanya Admin atau Owner yang dapat mengubah parameter ini!"
+    });
+  }
+  next();
+};
+
+module.exports = { verifyOwnerRole, verifyAdminRole, verifyAdminOrOwnerRole };
