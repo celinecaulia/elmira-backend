@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const Booking = require('../models/Booking');
+const Setting = require('../models/Setting'); // [REVISI] Import model parameter Setting
 const midtransClient = require('midtrans-client');
 require('dotenv').config();
 
@@ -32,7 +33,9 @@ router.post('/', async (req, res) => {
     const { fullName, email, whatsapp, date, time, services } = req.body;
     
     // Validasi Kuota Harian
-    const maxDailyQuota = 5; // Batas maksimal kuota per hari
+    // [REVISI] Ambil batas kuota dinamis dari koleksi settings di MongoDB
+    const quotaSetting = await Setting.findOne({ key: 'max_daily_quota' });
+    const maxDailyQuota = quotaSetting ? quotaSetting.value : 5; // Default 5 jika belum diset di DB
     const existingBookingsCount = await Booking.countDocuments({ date: date, status: { $ne: 'Cancelled' } });
     
     if (existingBookingsCount >= maxDailyQuota) {
@@ -163,7 +166,45 @@ router.get('/quota', async (req, res) => {
   try {
     // Hanya ambil tanggal dan status untuk keperluan penghitungan kuota, hindari data pribadi
     const bookings = await Booking.find({}, 'date status');
-    res.status(200).json({ success: true, data: bookings });
+    // [REVISI] Sertakan maxDailyQuota terbaru agar frontend bisa membaca batas dinamis
+    const quotaSetting = await Setting.findOne({ key: 'max_daily_quota' });
+    const maxDailyQuota = quotaSetting ? quotaSetting.value : 5;
+    res.status(200).json({ success: true, data: bookings, maxDailyQuota });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// =========================================================================
+// [REVISI] RUTE PARAMETER KUOTA MAKSIMAL HARIAN (DINAMIS DARI MONGODB)
+// =========================================================================
+router.get('/max-quota', async (req, res) => {
+  try {
+    const quotaSetting = await Setting.findOne({ key: 'max_daily_quota' });
+    res.status(200).json({ success: true, maxDailyQuota: quotaSetting ? quotaSetting.value : 5 });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.put('/max-quota', verifyAdminRole, async (req, res) => {
+  try {
+    const { maxDailyQuota } = req.body;
+    const quotaNumber = Number(maxDailyQuota);
+    if (!quotaNumber || quotaNumber < 1) {
+      return res.status(400).json({ success: false, error: 'Batas kuota harian minimal harus 1.' });
+    }
+
+    const updated = await Setting.findOneAndUpdate(
+      { key: 'max_daily_quota' },
+      { value: quotaNumber, updatedAt: new Date() },
+      { upsert: true, new: true }
+    );
+    res.status(200).json({
+      success: true,
+      message: 'Batas kuota harian berhasil diperbarui menjadi ' + updated.value + ' pelanggan.',
+      maxDailyQuota: updated.value
+    });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
   }
