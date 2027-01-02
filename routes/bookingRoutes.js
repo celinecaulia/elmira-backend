@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const Booking = require('../models/Booking');
 const Setting = require('../models/Setting'); // [REVISI] Import model parameter Setting
+const Expense = require('../models/Expense'); // [REVISI] Import model pengeluaran operasional
 const midtransClient = require('midtrans-client');
 require('dotenv').config();
 
@@ -128,6 +129,88 @@ router.put('/max-quota', verifyAdminOrOwnerRole, async (req, res) => {
       message: 'Batas kuota harian berhasil diperbarui menjadi ' + updated.value + ' pelanggan.',
       maxDailyQuota: updated.value
     });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// =========================================================================
+// [REVISI] RUTE PARAMETER SLOT WAKTU / JAM OPERASIONAL (DINAMIS DARI MONGODB)
+// =========================================================================
+router.get('/time-slots', async (req, res) => {
+  try {
+    const slotSetting = await Setting.findOne({ key: 'time_slots' });
+    const defaultSlots = ['10.00 WIB', '12.00 WIB', '15.00 WIB', '17.00 WIB'];
+    res.status(200).json({
+      success: true,
+      timeSlots: slotSetting && Array.isArray(slotSetting.value) ? slotSetting.value : defaultSlots
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.put('/time-slots', verifyAdminOrOwnerRole, async (req, res) => {
+  try {
+    const { timeSlots } = req.body;
+    if (!Array.isArray(timeSlots) || timeSlots.length === 0) {
+      return res.status(400).json({ success: false, error: 'Minimal harus ada 1 slot waktu operasional.' });
+    }
+
+    const cleanedSlots = timeSlots.map(s => String(s).trim()).filter(Boolean);
+    const updated = await Setting.findOneAndUpdate(
+      { key: 'time_slots' },
+      { value: cleanedSlots, updatedAt: new Date() },
+      { upsert: true, new: true }
+    );
+    res.status(200).json({
+      success: true,
+      message: 'Slot waktu operasional berhasil diperbarui!',
+      timeSlots: updated.value
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// =========================================================================
+// [REVISI] RUTE PENGELUARAN OPERASIONAL OWNER (DINAMIS DARI MONGODB)
+// =========================================================================
+router.get('/expenses', verifyOwnerRole, async (req, res) => {
+  try {
+    const expenses = await Expense.find().sort({ createdAt: -1 });
+    res.status(200).json({ success: true, data: expenses });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.post('/expenses', verifyOwnerRole, async (req, res) => {
+  try {
+    const { title, category, amount, date } = req.body;
+    if (!title || !amount || Number(amount) <= 0 || !date) {
+      return res.status(400).json({ success: false, error: 'Data pengeluaran tidak lengkap atau tidak valid.' });
+    }
+    const newExpense = new Expense({
+      title: String(title).trim(),
+      category: category || 'Bahan Baku',
+      amount: Number(amount),
+      date
+    });
+    await newExpense.save();
+    res.status(201).json({ success: true, message: 'Pengeluaran berhasil dicatat ke database!', data: newExpense });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.delete('/expenses/:id', verifyOwnerRole, async (req, res) => {
+  try {
+    const deleted = await Expense.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, error: 'Data pengeluaran tidak ditemukan.' });
+    }
+    res.status(200).json({ success: true, message: 'Pengeluaran berhasil dihapus.' });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
   }
