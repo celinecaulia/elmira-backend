@@ -218,11 +218,26 @@ router.delete('/expenses/:id', verifyOwnerRole, async (req, res) => {
 });
 
 // =========================================================================
-// [REVISI] RUTE KATALOG LAYANAN & HARGA (DINAMIS DARI MONGODB)
+// [REVISI] RUTE KATALOG LAYANAN & HARGA (AUTO-SEED 7 LAYANAN AWAL)
 // =========================================================================
+const DEFAULT_SERVICES = [
+  { name: 'Hair Cut', category: 'Hair Styling', price: 35000 },
+  { name: 'Wash dan Blow Dry', category: 'Hair Styling', price: 20000 },
+  { name: 'Wash dan Blow In', category: 'Hair Styling', price: 50000 },
+  { name: 'Creambath', category: 'Treatments', price: 65000 },
+  { name: 'Hair Mask / Spa', category: 'Treatments', price: 85000 },
+  { name: 'Basic Color', category: 'Hair Coloring', price: 100000 },
+  { name: 'Balayage / Highlight', category: 'Hair Coloring', price: 250000 },
+];
+
 router.get('/services', async (req, res) => {
   try {
-    const services = await Service.find({ isActive: true }).sort({ category: 1, name: 1 });
+    let services = await Service.find({ isActive: true }).sort({ category: 1, name: 1 });
+    // Jika koleksi services di MongoDB masih kosong, otomatis isi 7 layanan awal Elmira Salon
+    if (services.length === 0) {
+      await Service.insertMany(DEFAULT_SERVICES);
+      services = await Service.find({ isActive: true }).sort({ category: 1, name: 1 });
+    }
     res.status(200).json({ success: true, data: services });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
