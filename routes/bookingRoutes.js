@@ -3,6 +3,7 @@ const router = express.Router();
 const Booking = require('../models/Booking');
 const Setting = require('../models/Setting'); // [REVISI] Import model parameter Setting
 const Expense = require('../models/Expense'); // [REVISI] Import model pengeluaran operasional
+const Service = require('../models/Service'); // [REVISI] Import model katalog layanan & harga
 const midtransClient = require('midtrans-client');
 require('dotenv').config();
 
@@ -211,6 +212,65 @@ router.delete('/expenses/:id', verifyOwnerRole, async (req, res) => {
       return res.status(404).json({ success: false, error: 'Data pengeluaran tidak ditemukan.' });
     }
     res.status(200).json({ success: true, message: 'Pengeluaran berhasil dihapus.' });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// =========================================================================
+// [REVISI] RUTE KATALOG LAYANAN & HARGA (DINAMIS DARI MONGODB)
+// =========================================================================
+router.get('/services', async (req, res) => {
+  try {
+    const services = await Service.find({ isActive: true }).sort({ category: 1, name: 1 });
+    res.status(200).json({ success: true, data: services });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.post('/services', verifyAdminOrOwnerRole, async (req, res) => {
+  try {
+    const { name, category, price } = req.body;
+    if (!name || !price || Number(price) <= 0) {
+      return res.status(400).json({ success: false, error: 'Nama layanan dan harga valid wajib diisi.' });
+    }
+    const newService = new Service({
+      name: String(name).trim(),
+      category: category || 'Hair Styling',
+      price: Number(price)
+    });
+    await newService.save();
+    res.status(201).json({ success: true, message: 'Layanan baru berhasil ditambahkan!', data: newService });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.put('/services/:id', verifyAdminOrOwnerRole, async (req, res) => {
+  try {
+    const { name, category, price } = req.body;
+    const updated = await Service.findByIdAndUpdate(
+      req.params.id,
+      { name: String(name).trim(), category, price: Number(price) },
+      { new: true }
+    );
+    if (!updated) {
+      return res.status(404).json({ success: false, error: 'Layanan tidak ditemukan.' });
+    }
+    res.status(200).json({ success: true, message: 'Layanan berhasil diperbarui!', data: updated });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.delete('/services/:id', verifyAdminOrOwnerRole, async (req, res) => {
+  try {
+    const deleted = await Service.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, error: 'Layanan tidak ditemukan.' });
+    }
+    res.status(200).json({ success: true, message: 'Layanan berhasil dihapus.' });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
   }
